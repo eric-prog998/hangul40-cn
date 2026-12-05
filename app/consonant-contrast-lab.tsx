@@ -2,7 +2,7 @@
 
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent } from "react";
 import LocalVoiceRecorder, { type LocalVoiceRecorderHandle } from "./local-voice-recorder";
-import { imeOwnsPanelKey, keyboardShortcutKey } from "./keyboard-logic";
+import { imeOwnsPanelKey, keyboardSectionIndex, keyboardShortcutKey, koreanKeyInput, koreanKeyLabel } from "./keyboard-logic";
 import type { AutoAdvanceDelay } from "./learning-settings";
 import { CONSONANT_CONTRAST_FAMILIES, buildConsonantContrastQuestions, type ChallengeQuestion } from "./jamo-study-data";
 
@@ -73,6 +73,10 @@ const ConsonantContrastLab = memo(forwardRef<ConsonantContrastLabHandle, Props>(
     stop();
   }, [autoAdvanceMs, stop]);
 
+  useEffect(() => {
+    if (!visible) stop();
+  }, [visible, stop]);
+
   const sFamily = CONSONANT_CONTRAST_FAMILIES[4];
   const currentQuestion = questions[index];
   const currentFamily = currentQuestion ? CONSONANT_CONTRAST_FAMILIES[currentQuestion.familyIndex] : null;
@@ -115,6 +119,7 @@ const ConsonantContrastLab = memo(forwardRef<ConsonantContrastLabHandle, Props>(
     const serial = ++tokenRef.current;
     playingRef.current = true;
     setPlaying(true);
+    if (!alreadyAnswered) setReady(false);
     setNotice("正在播放题目音节，请留意起首音高与送气量…");
     let result: "ended" | "interrupted" | "failed";
     try {
@@ -130,8 +135,10 @@ const ConsonantContrastLab = memo(forwardRef<ConsonantContrastLabHandle, Props>(
       if (alreadyAnswered && preserveAutoAdvance) {
         setNotice("已重听本题示范，稍后自动下一题；按 Esc 暂停，按 Enter 立即下一题。");
         scheduleAutoAdvance();
+      } else if (alreadyAnswered) {
+        setNotice(autoAdvanceMs === 0 ? "已重听本题示范；按 Enter 继续。" : "已重听本题示范。自动下一题仍暂停；按 Enter 继续。");
       } else {
-        setNotice(alreadyAnswered ? "已重听本题示范。" : "示范已播完，请判断刚才是松音、紧音还是送气音。");
+        setNotice("示范已播完，请判断刚才是松音、紧音还是送气音。");
       }
     } else {
       autoAdvanceRef.current = false;
@@ -170,7 +177,7 @@ const ConsonantContrastLab = memo(forwardRef<ConsonantContrastLabHandle, Props>(
   }
 
   function chooseOption(choiceIndex: number) {
-    if (stage !== "quiz" || answeredRef.current || !ready || !currentFamily || !currentQuestion) return;
+    if (stage !== "quiz" || playingRef.current || answeredRef.current || !ready || !currentFamily || !currentQuestion) return;
     if (choiceIndex < 0 || choiceIndex >= currentFamily.items.length) return;
     onPrepare();
     answeredRef.current = true;
@@ -191,21 +198,31 @@ const ConsonantContrastLab = memo(forwardRef<ConsonantContrastLabHandle, Props>(
     if (event.defaultPrevented || imeOwnsPanelKey(event.nativeEvent) || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
     const target = event.target as HTMLElement;
     if (target.closest("input, textarea, select, audio, [contenteditable=true]")) return;
+    if (keyboardSectionIndex(event.code, event.shiftKey) !== null) return;
     if ((event.key === "Enter" || event.key === " ") && target.closest("button, a[href], summary")) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      onPrepare();
+      return;
+    }
     const key = keyboardShortcutKey(event.key, event.code);
     if (stage === "quiz") {
       if ((key === " " || event.key === "F8") && currentQuestion) {
         event.preventDefault();
         void playQuizPrompt(currentQuestion, answeredRef.current && autoAdvanceRef.current, answeredRef.current);
-      } else if (event.key === "Escape") {
-        event.preventDefault();
-        stop();
       } else if (event.key === "Enter" && answeredRef.current) {
         event.preventDefault();
         advanceQuestion();
-      } else if (!answeredRef.current && ready && /^[1-3]$/.test(key)) {
+      } else if (!answeredRef.current && ready && !playingRef.current && !event.shiftKey && /^[1-3]$/.test(key)) {
         event.preventDefault();
         chooseOption(Number(key) - 1);
+      } else if (!answeredRef.current && ready && !playingRef.current && currentFamily) {
+        const input = koreanKeyInput(event.key, event.code, event.shiftKey);
+        const matchIdx = input ? currentFamily.items.findIndex((item) => item.jamo === input.char) : -1;
+        if (matchIdx >= 0) {
+          event.preventDefault();
+          chooseOption(matchIdx);
+        }
       }
     } else if (event.key === "Enter") {
       event.preventDefault();
@@ -270,11 +287,11 @@ const ConsonantContrastLab = memo(forwardRef<ConsonantContrastLabHandle, Props>(
                 type="button"
                 className="compare-replay-btn"
                 disabled={playing}
-                onClick={() => void playQuizPrompt(currentQuestion, picked !== null && autoAdvanceRef.current, picked !== null)}
+                onClick={() => { panelRef.current?.focus({ preventScroll: true }); void playQuizPrompt(currentQuestion, picked !== null && autoAdvanceRef.current, picked !== null); }}
               >
                 <span aria-hidden="true">▶</span>
                 <strong>{picked === null ? (playing ? "正在播放…" : "再听一次本题") : `${targetItem.text}（${targetItem.label}）`}</strong>
-                <small>空格 / F8 重听 · 1–{currentFamily.items.length} 选择</small>
+                <small>空格 / F8 重听 · 1–{currentFamily.items.length} 或韩文键选择 · Esc 暂停</small>
               </button>
               <div className={`compare-choice-grid cols-${currentFamily.items.length}`} role="group" aria-label="判断松音、紧音或送气音">
                 {currentFamily.items.map((item, choiceIdx) => {
@@ -285,11 +302,11 @@ const ConsonantContrastLab = memo(forwardRef<ConsonantContrastLabHandle, Props>(
                     <button
                       type="button"
                       key={item.text}
-                      disabled={answered || !ready}
+                      disabled={answered || !ready || playing}
                       className={`${answered && isTarget ? "is-correct" : ""} ${isWrongPick ? "is-wrong" : ""}`}
                       onClick={() => chooseOption(choiceIdx)}
                     >
-                      <kbd>{choiceIdx + 1}</kbd>
+                      <kbd>{choiceIdx + 1} / {koreanKeyLabel(item.jamo)}</kbd>
                       <strong lang="ko">{item.text}</strong>
                       <span>{item.label}</span>
                     </button>

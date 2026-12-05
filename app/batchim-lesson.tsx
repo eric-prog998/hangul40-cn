@@ -88,7 +88,7 @@ const BatchimLesson = memo(forwardRef<BatchimLessonHandle, Props>(function Batch
       setMode("lesson");
       setIndex(target.index);
       setAnswer(null);
-      setNotice("先听完整词，再看最后一个字块的底部。");
+      setNotice(target.course === "liaison" ? "先听整词/整句，对照字面写法与 [实际读音]。" : "先听完整词，再看最后一个字块的底部。");
     },
   }), [stop]);
   useEffect(() => { alive.current = true; return () => { alive.current = false; stop(); }; }, [stop]);
@@ -141,7 +141,7 @@ const BatchimLesson = memo(forwardRef<BatchimLessonHandle, Props>(function Batch
     }
     setNotice(result === "ended" ? "完整词播放完毕。注意末尾收住，不另外加一个音节。" : result === "failed" ? "音频未能播放，请检查网络后重试；本题没有记错。" : "播放已停止，可重新听。");
   }
-  function startQuiz() { onPrepare(); answered.current = false; setIndex(0); setAnswer(null); setScore(0); setMode("quiz"); setNotice(`${activeWords.length} 题练习：可以看字，也可开启盲听后按空格听整词判断。`); focusPanel(); }
+  function startQuiz() { onPrepare(); answered.current = false; setIndex(0); setAnswer(null); setScore(0); setMode("quiz"); setNotice(`${activeWords.length} 题练习：${course === "liaison" ? "按空格听整句并辨认音变类型。" : "可以看字，也可开启盲听后按空格听整词判断。"}`); focusPanel(); }
   function advance() {
     if (mode !== "quiz" || !answered.current) return;
     onPrepare(); answered.current = false; setAnswer(null);
@@ -179,7 +179,7 @@ const BatchimLesson = memo(forwardRef<BatchimLessonHandle, Props>(function Batch
     }
   }
 
-  const hideScript = mode === "quiz" && blindQuiz && !answer;
+  const hideScript = course !== "liaison" && mode === "quiz" && blindQuiz && !answer;
   const answerCorrect = answer !== null && (course === "sonorant" ? isBatchimAnswerCorrect(safeIndex, answer) : example.final === answer);
 
   return <section id="batchim-lesson" className="batchim-lesson" aria-labelledby="batchim-title" ref={section} tabIndex={-1} data-keyboard-scope="batchim" onKeyDown={handleKey}>

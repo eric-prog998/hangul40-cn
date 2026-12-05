@@ -14,6 +14,7 @@ type Props = { card: DayCard; attempt?: DayAttempt; firstTime?: boolean; onEvide
 
 export default function DayLetterCard({card,attempt,firstTime = false,onEvidence,onGrade,onPlay,onStop,active}: Props) {
   const panel = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const token = useRef(0);
   const inFlight = useRef<number | null>(null);
   const focusedOnce = useRef(false);
@@ -32,6 +33,7 @@ export default function DayLetterCard({card,attempt,firstTime = false,onEvidence
   const revealed = answer !== null, heard = !!attempt?.plays;
   const canGradeGood = skill === "read" || answer === "correct";
   const refocus = () => panel.current?.focus({preventScroll:true});
+  const keepCardFocus = () => { if (document.activeElement !== inputRef.current) refocus(); };
   useLayoutEffect(() => {
     if (!active) { hiddenPause.current = document.hidden; return; }
     // Modal close returns focus to its own opener; only reclaim empty focus on
@@ -79,6 +81,7 @@ export default function DayLetterCard({card,attempt,firstTime = false,onEvidence
       return;
     }
     if ((event.key === "Enter" || event.key === " ") && target.closest("button, a[href], summary")) return;
+    if (event.key === "Shift") { setShifted(true); return; }
     if (event.key === " " || event.key === "F8") { event.preventDefault(); void play(); return; }
     if (!event.shiftKey && (event.key === "1" || event.key === "2")) {
       if (revealed) { event.preventDefault(); grade(event.key === "1" ? "again":"good"); }
@@ -90,16 +93,16 @@ export default function DayLetterCard({card,attempt,firstTime = false,onEvidence
       reveal(); return;
     }
     if (!revealed && skill === "keys") {
-      if (event.key === "Backspace") { event.preventDefault(); setActiveKey(""); setDraft(""); setMessage(""); return; }
+      if (event.key === "Backspace") { event.preventDefault(); setShifted(false); setActiveKey(""); setDraft(""); setMessage(""); return; }
       const input = koreanKeyInput(event.key,event.code,event.shiftKey);
       if (input) {
-        event.preventDefault(); setActiveKey(input.physical); setDraft(previous => COMPOUND_VOWELS[previous + input.char] ?? input.char); setMessage("");
+        event.preventDefault(); setShifted(event.shiftKey); setActiveKey(input.physical); setDraft(previous => COMPOUND_VOWELS[previous + input.char] ?? input.char); setMessage("");
       }
     }
   }
   const { initial,vowel } = decomposeHangulSyllable(example)!;
   const targetHint = JAMO_HINTS[char];
-  return <div ref={panel} tabIndex={-1} inert={!active} className="day-letter-card" data-testid="day-letter-card" data-skill={skill} onKeyDown={onKey} aria-label="日课字母练习">
+  return <div ref={panel} tabIndex={-1} inert={!active} className="day-letter-card" data-testid="day-letter-card" data-skill={skill} onKeyDown={onKey} onKeyUp={event => { if (event.key === "Shift") setShifted(false); }} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setShifted(false); }} aria-label="日课字母练习">
     <p className="day-letter-note">{skill === "read" ? (firstTime ? "首次认读 · 先看发音要领，试读后再听示范" : "看字能读 · 先自己读，不用输入") : skill === "listen" ? "听音能认 · 不显示罗马字提示" : "键盘能打 · 双拼键位或触屏键盘"}</p>
     <h3>{skill === "read" ? (firstTime ? "新见字母：先看拼合与口型，再读出声。" : "这个音节，你会怎么读？") : skill === "listen" ? "听一个音节，选出它的写法。" : "在键盘上输入这个字母。"}</h3>
     <div className="day-letter-prompt" data-testid="day-letter-prompt">{skill === "listen" ? (revealed ? <strong lang="ko">{example}</strong> : "先听，再选") : <strong lang="ko">{skill === "read" ? example : char}</strong>}</div>
@@ -114,12 +117,14 @@ export default function DayLetterCard({card,attempt,firstTime = false,onEvidence
         <p>先读出声。准备好后按空格听示范，或按 Enter 看拆解。</p>
       )
     )}
-    {skill === "keys" && !revealed && <div>
-      <label>你的输入 <input data-testid="day-letter-input" autoComplete="off" spellCheck={false} lang="ko" value={draft}
-        onChange={event => setDraft(event.target.value.slice(0,24))} onCompositionStart={() => { composing.current = true; }}
+    {skill === "keys" && !revealed && <div className="day-letter-keys-box">
+      <label>你的输入 <input ref={inputRef} data-testid="day-letter-input" autoComplete="off" spellCheck={false} lang="ko" value={draft}
+        onChange={event => { setActiveKey(""); setDraft(event.target.value.slice(0,24)); }} onCompositionStart={() => { composing.current = true; }}
         onCompositionEnd={() => { composing.current = false; }} onBlur={() => { composing.current = false; }}
         onKeyDown={event => {
           if (event.repeat || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || composing.current || event.altKey || event.metaKey || event.ctrlKey) return;
+          if (event.key === "Shift") { setShifted(true); return; }
+          if (event.key === "F8") { event.preventDefault(); event.stopPropagation(); void play(); return; }
           if (event.key === "Enter") {
             event.preventDefault(); event.stopPropagation();
             reveal();
@@ -129,6 +134,7 @@ export default function DayLetterCard({card,attempt,firstTime = false,onEvidence
             const input = koreanKeyInput(event.key, event.code, event.shiftKey);
             if (input) {
               event.preventDefault(); event.stopPropagation();
+              setShifted(event.shiftKey);
               setActiveKey(input.physical);
               setDraft(previous => COMPOUND_VOWELS[previous + input.char] ?? input.char);
               setMessage("");
@@ -144,13 +150,15 @@ export default function DayLetterCard({card,attempt,firstTime = false,onEvidence
           setActiveKey(physical);
           setDraft(previous => COMPOUND_VOWELS[previous + picked] ?? picked);
           setMessage("");
+          keepCardFocus();
         }}
-        onShift={() => setShifted(value => !value)}
+        onShift={() => { setShifted(value => !value); keepCardFocus(); }}
         onClear={() => {
           setShifted(false);
           setActiveKey("");
           setDraft("");
           setMessage("");
+          keepCardFocus();
         }}
       />
     </div>}

@@ -41,7 +41,7 @@ function createDayStore() {
     }
   }
   function sync(e: StorageEvent) {
-    if ((e.key === MY_DAY_KEY || e.key === null) && e.storageArea === localStorage) refresh();
+    if ((e.key === MY_DAY_KEY || e.key === null) && (!e.storageArea || e.storageArea === localStorage)) refresh();
   }
   function syncImported() {
     refresh();

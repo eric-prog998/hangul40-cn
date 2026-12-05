@@ -58,6 +58,11 @@ test("progressive batchim courses link to whole-word recordings and route word c
   assert.deepEqual(resolveBatchimTarget("word-home"), { course: "stop", index: 0 });
   assert.deepEqual(resolveBatchimTarget("word-pharmacy"), { course: "stop", index: 3 });
   assert.deepEqual(resolveBatchimTarget("word-thanks"), { course: "liaison", index: 2 });
+  assert.deepEqual(resolveBatchimTarget("word-sorry-formal"), { course: "liaison", index: 2 });
+  assert.deepEqual(resolveBatchimTarget("word-okay"), { course: "liaison", index: 4 });
+  assert.deepEqual(resolveBatchimTarget("sentence-subway"), { course: "liaison", index: 0 });
+  assert.deepEqual(resolveBatchimTarget("word-cash"), { course: "sonorant", index: 3 });
+  assert.deepEqual(resolveBatchimTarget("word-toilet"), { course: "sonorant", index: 1 });
 });
 
 test("consonant contrast families include s/ss and build 8 distinct playable questions", async () => {

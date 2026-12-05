@@ -51,6 +51,22 @@ export function isBatchimAnswerCorrect(index: number, answer: string) {
   return BATCHIM_WORDS[index]?.final === answer;
 }
 
+const RELATED_BATCHIM_TARGETS: Readonly<Record<string, { course: BatchimCourseKey; index: number }>> = {
+  "word-sorry-formal": { course: "liaison", index: 2 },
+  "word-okay": { course: "liaison", index: 4 },
+  "sentence-weather": { course: "liaison", index: 4 },
+  "sentence-time": { course: "liaison", index: 3 },
+  "sentence-chinese": { course: "liaison", index: 0 },
+  "sentence-name": { course: "liaison", index: 0 },
+  "sentence-dontknow": { course: "liaison", index: 1 },
+  "sentence-subway": { course: "liaison", index: 0 },
+  "word-cash": { course: "sonorant", index: 3 },
+  "sentence-menu": { course: "sonorant", index: 3 },
+  "word-hello": { course: "sonorant", index: 4 },
+  "sentence-takeout": { course: "sonorant", index: 4 },
+  "word-toilet": { course: "sonorant", index: 1 },
+};
+
 export function resolveBatchimTarget(id?: string): { course: BatchimCourseKey; index: number } {
   if (!id) return { course: "sonorant", index: 0 };
   const sonorantIdx = BATCHIM_WORDS.findIndex((item) => item.id === id);
@@ -59,5 +75,5 @@ export function resolveBatchimTarget(id?: string): { course: BatchimCourseKey; i
   if (stopIdx >= 0) return { course: "stop", index: stopIdx };
   const liaisonIdx = LIAISON_WORDS.findIndex((item) => item.id === id);
   if (liaisonIdx >= 0) return { course: "liaison", index: liaisonIdx };
-  return { course: "sonorant", index: 0 };
+  return RELATED_BATCHIM_TARGETS[id] ?? { course: "sonorant", index: 0 };
 }
